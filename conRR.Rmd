@@ -14,9 +14,100 @@ knitr::opts_chunk$set(echo = TRUE)
 
 
 
+
+
+
+
 #RQ2: Assess the prevalence of health issues in the cohort (adjusting for factors).
 
 
 
+
+
+
 #RQ3: Assess how representative the sample is compared to the population.
+
+
+#1. Load and combine the data
+comparing the distribution of region, gender and SES between the sample and the population. 
+
+
+```{r}
+library(tidyverse)
+library(readxl)
+
+A <- read_excel("A.xlsx")
+B <- read_excel("B.xlsx")
+P <- read_excel("P.xlsx")
+SE <- read_excel("SouthEast.xlsx")
+team <- read_csv("teamdata404_clean.csv", show_col_types = FALSE)
+pop <- as.data.frame(readRDS("POP.rds"))
+
+# Keep the variables relevant to RQ3
+common <- bind_rows(A = A, B = B, P = P, SE = SE, .id = "source") %>%
+  select(source, Region, Gender, Age, SES = SES5)
+
+# Rename team variables to match the common data
+team <- team %>%
+  transmute(source = "Team", Region = region, Gender = gender,
+            Age = age, SES = NA_character_)
+
+sample_data <- bind_rows(common, team)
+
+#just checking if it's working 
+nrow(sample_data)
+colSums(is.na(sample_data))
+names(pop)
+sum(pop$Count)
+```
+
+population is aggregated --> count = number of ppl in each row (used for calculation population perct)
+
+
+#2.region
+
+```{r}
+# Check the regions in the sample and population
+sample_data %>% count(Region)
+setdiff(unique(sample_data$Region), unique(pop$Region))
+
+# Region Z is not included in the population data
+matched <- sample_data %>%
+  filter(Region %in% pop$Region)
+
+# Calculate the percentages in each dataset
+sample_region <- matched %>%
+  count(Region) %>%
+  mutate(Sample = 100 * n / sum(n)) %>%
+  select(Region, Sample)
+
+pop_region <- pop %>%
+  group_by(Region) %>%
+  summarise(n = sum(Count)) %>%
+  mutate(Population = 100 * n / sum(n)) %>%
+  select(Region, Population)
+
+# Retain population regions that have no participants in the sample
+region <- left_join(pop_region, sample_region, by = "Region") %>%
+  mutate(Sample = replace_na(Sample, 0),
+         Difference = Sample - Population)
+
+region
+
+# Compare regional percentages using a bar chart
+region %>%
+  pivot_longer(cols = c(Sample, Population),
+               names_to = "Dataset", values_to = "Percentage") %>%
+  ggplot(aes(x = Region, y = Percentage, fill = Dataset)) +
+  geom_col(position = "dodge") +
+  labs(y = "Percentage (%)") +
+  theme_minimal()
+```
+
+
+Region Z is included in the initial sample count but excluded from the direct comparisons because it is not covered by the population data. Several regions, including A, G and Q, are overrepresented, while some population regions have no sample participants
+
+#3.age (i don't think i have time to finish this)
+
+
 
