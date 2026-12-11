@@ -12,6 +12,3 @@ knitr::opts_chunk$set(echo = TRUE)
 print('i am just practicing it again')
 print('hi')
 
-print('i am annabel')
-
-print('i love you')
