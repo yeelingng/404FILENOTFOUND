@@ -12,15 +12,184 @@ knitr::opts_chunk$set(echo = TRUE)
 
 #RQ1: Conduct a binomial regression (hint: glm() function) to assess whether individuals with on-going health issues believe their condition will get worse while waiting for treatment.
 
+#Conduct a binomial regression (hint: glm() function) to assess
+#whether individuals with on-going health issues believe their
+#condition will get worse while waiting for treatment.
+
+# Import data
+```{r}
+library(readxl)
+A <- read_excel("A.xlsx")
+B <- read_excel("B.xlsx")
+P <- read_excel("P.xlsx")
+SouthEast <- read_excel("SouthEast.xlsx")
+```
+# Convert variables to factors
+```{r}
+A$Belief <- factor(A$Belief, levels = c("N", "Y"))
+A$PH <- factor(A$PH, levels = c("N", "Y"))
+B$Belief <- factor(B$Belief, levels = c("N", "Y"))
+B$PH <- factor(B$PH, levels = c("N", "Y"))
+```
+
+# Physical health issues
+#A
+```{r}
+model_PH_A <- glm(
+  Belief ~ PH,
+  data = A,
+  family = binomial
+)
+summary(model_PH_A)
+```
 
 
+
+# Odds ratio
+```{r}
+exp(coef(model_PH_A))
+```
+
+
+# 95% confidence interval
+```{r}
+exp(confint(model_PH_A))
+```
+
+
+#B
+```{r}
+model_PH_B <- glm(
+  Belief ~ PH,
+  data = B,
+  family = binomial
+)
+
+summary(model_PH_B)
+```
+
+# Odds ratio
+```{r}
+exp(coef(model_PH_B))
+```
+
+
+# 95% confidence interval
+```{r}
+exp(confint(model_PH_B))
+```
 
 
 
 
 #RQ2: Assess the prevalence of health issues in the cohort (adjusting for factors).
 
+COMMENTS
+Here we are assessing the prevalence of health issues in the cohort.We read our raw spreadsheet exactly as it is.We turn the group headings (belief, mental health) into columns for each person.we removes blank rows, titles and the header row. We makes the spellings the same (e.g. "N/A", "N A" and "NA" all become missing instead).
+Finally, we check there are 36 people, with no duplicate IDs. We then load and combine the datasets to join all the files into one table. We set region b ages to missing because they are codes rather than years.
 
+
+```{r}
+library(readxl)   # read .xlsx files
+library(readr)    # read/write .csv files
+library(dplyr)    # data wrangling
+
+a  <- read_excel("A.xlsx", col_types = "text")
+b  <- read_excel("B.xlsx", col_types = "text")
+p  <- read_excel("P.xlsx", col_types = "text")
+se <- read_excel("SouthEast.xlsx", col_types = "text") %>%
+  rename(PH = Phusical, MH = Mental)
+
+
+
+
+common <- bind_rows(a, b, p, se) %>%
+  transmute(
+    region = Region,
+    age    = as.numeric(Age),
+    ph     = substr(toupper(PH), 1, 1),   # "No"/"NO"/"N" -> "N", "Yes"/"YES"/"Y" -> "Y"
+    mh     = toupper(MH),
+    belief = toupper(Belief),
+    gender = Gender
+  )
+common <- common %>%
+  mutate(age = if_else(region == "B", NA_real_, age))
+
+
+team <- read_csv("teamdata404_clean.csv", col_types = cols(.default = "c")) %>%
+  transmute(
+    region,
+    age    = as.numeric(age),
+    ph     = if_else(physical == "no", "N", "Y"),
+    mh     = if_else(mental_health_issue == "yes", "Y", "N"),
+    belief = if_else(belief == "yes", "Y", "N"),
+    gender
+  )
+
+
+all <- bind_rows(common, team)
+
+
+all <- all %>%
+  mutate(physical_issue = if_else(ph == "Y", 1, 0),
+         mental_issue   = if_else(mh == "Y", 1, 0))
+
+
+print(count(all, region))
+stopifnot(nrow(all) == 443)
+
+dir.create("data", showWarnings = FALSE)
+write_csv(all, "data/all_regions_clean.csv")
+Print(all)
+
+```
+
+SECOND AREA
+
+COMMENTS:
+We counted how many people have each health issue and divide by the total number of people to get the prevalence.
+We use binom.test() to get a 95% confidence interval and repeat the calculation for each region.
+
+```{r}
+
+library(readr)
+library(dplyr)
+
+all <- read_csv("data/all_regions_clean.csv", show_col_types = FALSE)
+
+
+n_total  <- nrow(all)
+n_phys   <- sum(all$physical_issue)
+n_mental <- sum(all$mental_issue)
+
+prev_phys   <- round(100 * n_phys / n_total, 1)
+prev_mental <- round(100 * n_mental / n_total, 1)
+
+print(prev_phys)     # physical health issue (%)
+print(prev_mental)   # mental health issue (%)
+
+
+print(round(100 * binom.test(n_phys, n_total)$conf.int, 1))
+print(round(100 * binom.test(n_mental, n_total)$conf.int, 1))
+
+Prevalence by region 
+prev_region <- all %>%
+  group_by(region) %>%
+  summarise(
+    n               = n(),
+    physical_cases  = sum(physical_issue),
+    physical_pct    = round(100 * physical_cases / n, 1),
+    mental_cases    = sum(mental_issue),
+    mental_pct      = round(100 * mental_cases / n, 1)
+  )
+
+print(prev_region)
+
+```
+
+
+FINAL COMMENTS:
+Of the 443 participants across all regions, 76 reported a physical health issue, a crude prevalence of 17.2% (95% CI 13.8–21.0%). 140 reported a mental health issue, a crude prevalence of 31.6% (95% CI 27.3–36.2%). Mental health issues were therefore almost twice as common as physical health issues in this cohort. Confidence intervals were calculated with the exact binomial method (binom.test() in R).
 
 
 
@@ -28,7 +197,7 @@ knitr::opts_chunk$set(echo = TRUE)
 #RQ3: Assess how representative the sample is compared to the population.
 
 
-#1. Load and combine the data
+#Load and combine the data
 comparing the distribution of region, gender and SES between the sample and the population. 
 
 
@@ -64,7 +233,7 @@ sum(pop$Count)
 population is aggregated --> count = number of ppl in each row (used for calculation population perct)
 
 
-#2.region
+#region
 
 ```{r}
 # Check the regions in the sample and population
@@ -72,12 +241,10 @@ sample_data %>% count(Region)
 setdiff(unique(sample_data$Region), unique(pop$Region))
 
 # Region Z is not included in the population data
-matched <- sample_data %>%
-  filter(Region %in% pop$Region)
+matched <- sample_data %>%filter(Region %in% pop$Region)
 
 # Calculate the percentages in each dataset
-sample_region <- matched %>%
-  count(Region) %>%
+sample_region <- matched %>%count(Region) %>%
   mutate(Sample = 100 * n / sum(n)) %>%
   select(Region, Sample)
 
@@ -94,20 +261,18 @@ region <- left_join(pop_region, sample_region, by = "Region") %>%
 
 region
 
-# Compare regional percentages using a bar chart
-region %>%
-  pivot_longer(cols = c(Sample, Population),
+#bar chart
+region %>% pivot_longer(cols = c(Sample, Population),
                names_to = "Dataset", values_to = "Percentage") %>%
-  ggplot(aes(x = Region, y = Percentage, fill = Dataset)) +
-  geom_col(position = "dodge") +
-  labs(y = "Percentage (%)") +
-  theme_minimal()
+ggplot(aes(x = Region, y = Percentage, fill = Dataset)) +
+geom_col(position = "dodge") +
+ labs(y = "Percentage (%)") +
+theme_minimal()
 ```
 
+Not sure if this is what they want 
 
-Region Z is included in the initial sample count but excluded from the direct comparisons because it is not covered by the population data. Several regions, including A, G and Q, are overrepresented, while some population regions have no sample participants
 
-#3.age (i don't think i have time to finish this)
 
 
 
